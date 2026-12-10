@@ -16,9 +16,15 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: npm run release
+      - run: npm run dist
+      - name: Publish the release
+        shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          V=$(node -p "require('./package.json').version")
+          gh release view "v$V" >/dev/null 2>&1 || gh release create "v$V" --title "Nogada $V" --notes "Download Nogada-Setup-$V.exe and run it. An installed game updates itself."
+          gh release upload "v$V" out/*.exe out/*.blockmap out/latest.yml --clobber
       - uses: actions/upload-artifact@v4
         with:
           name: installer
