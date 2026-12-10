@@ -1,7 +1,7 @@
 {
   "name": "nogada-desktop",
   "productName": "Nogada",
-  "version": "0.103.0",
+  "version": "0.104.0",
   "description": "Nogada, a skill-based action RPG",
   "author": "Nogada",
   "private": true,
