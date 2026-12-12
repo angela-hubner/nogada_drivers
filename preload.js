@@ -1,19 +1,33 @@
-// Runs before the game. The game keeps saving to localStorage as in the browser; this mirrors it to a file.
+// Runs before the game. The game keeps saving to localStorage as in the browser; this mirrors it to files.
+// v0.131: besides the save itself, the adventurer slots of the main menu (one file per localStorage key).
 const { ipcRenderer, contextBridge } = require('electron');
-const KEY = 'nogada_save_v1';
-let last = null;
-try {
-  const fromFile = ipcRenderer.sendSync('save-read');
-  if (fromFile) {
-    localStorage.setItem(KEY, fromFile);
-    last = fromFile;
-  }
-} catch (e) {}
-function flush() {
+const KEYS = {
+  nogada_save_v1: 'save',
+  nogada_slot: 'slot',
+  nogada_slots_meta: 'slots_meta',
+  nogada_slot_1: 'slot_1',
+  nogada_slot_2: 'slot_2',
+  nogada_slot_3: 'slot_3',
+};
+const last = {};
+for (const k in KEYS)
   try {
-    const cur = localStorage.getItem(KEY);
-    if (cur && cur !== last && ipcRenderer.sendSync('save-write', cur)) last = cur;
+    const fromFile = ipcRenderer.sendSync('kv-read', KEYS[k]);
+    if (fromFile) {
+      localStorage.setItem(k, fromFile);
+      last[k] = fromFile;
+    } else last[k] = null;
   } catch (e) {}
+function flush() {
+  for (const k in KEYS)
+    try {
+      const cur = localStorage.getItem(k);
+      if (cur === last[k]) continue;
+      if (cur == null) {
+        // the save itself is never removed from here
+        if (k !== 'nogada_save_v1' && ipcRenderer.sendSync('kv-remove', KEYS[k])) last[k] = null;
+      } else if (ipcRenderer.sendSync('kv-write', KEYS[k], cur)) last[k] = cur;
+    } catch (e) {}
 }
 setInterval(flush, 5000);
 window.addEventListener('beforeunload', flush);

@@ -7,13 +7,25 @@ const path = require('path');
 const SAVE_DIR = () => path.join(app.getPath('userData'), 'saves');
 const SAVE_FILE = () => path.join(SAVE_DIR(), 'save.txt');
 const BACKUPS = 5;
-let lastBackup = 0;
+const lastBackup = {};
+// v0.131: the adventurer slots of the main menu. Each localStorage key the game uses has its own file.
+const FILES = {
+  save: 'save.txt', // the adventurer being played (nogada_save_v1)
+  slot: 'slot.txt', // which slot is active (nogada_slot)
+  slots_meta: 'slots_meta.txt', // the cards of the slots screen (nogada_slots_meta)
+  slot_1: 'slot_1.txt', // parked adventurers (nogada_slot_1..3)
+  slot_2: 'slot_2.txt',
+  slot_3: 'slot_3.txt',
+};
+const fileOf = (name) => (FILES[name] ? path.join(SAVE_DIR(), FILES[name]) : null);
 
-function readSave() {
+function readFile(name) {
+  const F = fileOf(name);
+  if (!F) return null;
   const tryRead = (f) => {
     try {
       const s = fs.readFileSync(f, 'utf8');
-      if (s && s.length > 2) {
+      if (s && s.length) {
         JSON.parse(s);
         return s;
       }
@@ -21,21 +33,23 @@ function readSave() {
     return null;
   };
   // the main file first, then the newest backup that still parses
-  let s = tryRead(SAVE_FILE());
-  for (let i = 1; !s && i <= BACKUPS; i++) s = tryRead(SAVE_FILE() + '.bak' + i);
+  let s = tryRead(F);
+  for (let i = 1; !s && i <= BACKUPS; i++) s = tryRead(F + '.bak' + i);
   return s;
 }
+const readSave = () => readFile('save');
 
-function writeSave(text) {
-  if (typeof text !== 'string' || text.length < 3) return false;
+function writeFile(name, text) {
+  const f = fileOf(name);
+  if (!f || typeof text !== 'string' || !text.length) return false;
+  if (name === 'save' && text.length < 3) return false;
   try {
     fs.mkdirSync(SAVE_DIR(), { recursive: true });
-    const f = SAVE_FILE();
     // keep a backup of the previous file at most every 10 minutes, newest in .bak1
-    if (fs.existsSync(f) && Date.now() - lastBackup > 10 * 60 * 1000) {
+    if (fs.existsSync(f) && Date.now() - (lastBackup[name] || 0) > 10 * 60 * 1000) {
       for (let i = BACKUPS - 1; i >= 1; i--) if (fs.existsSync(f + '.bak' + i)) fs.renameSync(f + '.bak' + i, f + '.bak' + (i + 1));
       fs.copyFileSync(f, f + '.bak1');
-      lastBackup = Date.now();
+      lastBackup[name] = Date.now();
     }
     // write to a temporary file, then swap: a crash can never leave a half-written save
     fs.writeFileSync(f + '.tmp', text, 'utf8');
@@ -45,9 +59,25 @@ function writeSave(text) {
     return false;
   }
 }
+const writeSave = (text) => writeFile('save', text);
+// a key the game removed (a parked adventurer that is now being played, or an erased one): the file goes to .removed
+function removeFile(name) {
+  const f = fileOf(name);
+  if (!f || name === 'save') return false;
+  try {
+    if (fs.existsSync(f)) fs.renameSync(f, f + '.removed');
+    for (let i = 1; i <= BACKUPS; i++) if (fs.existsSync(f + '.bak' + i)) fs.unlinkSync(f + '.bak' + i);
+    return true;
+  } catch (e) {
+    return false;
+  }
+}
 
 ipcMain.on('save-read', (e) => (e.returnValue = readSave()));
 ipcMain.on('save-write', (e, text) => (e.returnValue = writeSave(text)));
+ipcMain.on('kv-read', (e, name) => (e.returnValue = readFile(name)));
+ipcMain.on('kv-write', (e, name, text) => (e.returnValue = writeFile(name, text)));
+ipcMain.on('kv-remove', (e, name) => (e.returnValue = removeFile(name)));
 ipcMain.on('save-folder', () => {
   fs.mkdirSync(SAVE_DIR(), { recursive: true });
   shell.openPath(SAVE_DIR());
