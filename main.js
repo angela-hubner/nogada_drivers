@@ -85,6 +85,31 @@ ipcMain.on('save-folder', () => {
 ipcMain.on('app-info', (e) => (e.returnValue = { version: app.getVersion(), saveDir: SAVE_DIR() }));
 ipcMain.on('app-quit', () => app.quit());
 
+// v0.134 (Angela: "fullscreen by default, I have to press F11 each time"): the window starts in fullscreen and remembers
+// whether you left it (F11 / Alt+Enter / Options) for the next launch
+const WIN_FILE = () => path.join(app.getPath('userData'), 'window.json');
+function readWinPrefs() {
+  try {
+    return Object.assign({ fullscreen: true }, JSON.parse(fs.readFileSync(WIN_FILE(), 'utf8')));
+  } catch (e) {
+    return { fullscreen: true };
+  }
+}
+function writeWinPrefs(p) {
+  try {
+    fs.mkdirSync(path.dirname(WIN_FILE()), { recursive: true });
+    fs.writeFileSync(WIN_FILE(), JSON.stringify(p), 'utf8');
+  } catch (e) {}
+}
+ipcMain.on('win-full-get', (e) => {
+  const w = BrowserWindow.fromWebContents(e.sender);
+  e.returnValue = !!(w && w.isFullScreen());
+});
+ipcMain.on('win-full-set', (e, on) => {
+  const w = BrowserWindow.fromWebContents(e.sender);
+  if (w) w.setFullScreen(!!on);
+});
+
 function createWindow() {
   const win = new BrowserWindow({
     width: 1600,
@@ -98,10 +123,20 @@ function createWindow() {
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: false, backgroundThrottling: false },
   });
   Menu.setApplicationMenu(null);
+  const prefs = readWinPrefs();
   win.once('ready-to-show', () => {
     win.maximize();
+    if (prefs.fullscreen) win.setFullScreen(true);
     win.show();
   });
+  const remember = () => {
+    if (win.isDestroyed()) return;
+    prefs.fullscreen = win.isFullScreen();
+    writeWinPrefs(prefs);
+    win.webContents.send('win-full', prefs.fullscreen);
+  };
+  win.on('enter-full-screen', remember);
+  win.on('leave-full-screen', remember);
   win.webContents.on('before-input-event', (e, input) => {
     if (input.type !== 'keyDown') return;
     if (input.key === 'F11' || (input.key === 'Enter' && input.alt)) {

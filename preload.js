@@ -42,7 +42,12 @@ contextBridge.exposeInMainWorld('nogadaDesktop', {
     flush();
     ipcRenderer.send('app-quit');
   },
+  // v0.134: fullscreen from the game's Options (the window remembers it for the next launch)
+  isFullscreen: () => ipcRenderer.sendSync('win-full-get'),
+  setFullscreen: (on) => ipcRenderer.send('win-full-set', !!on),
 });
+// the page lives in its own world: tell it through a DOM event so Options can refresh its switch
+ipcRenderer.on('win-full', () => window.dispatchEvent(new Event('nogada-fullscreen')));
 
 // a small notice when a new version has been downloaded
 ipcRenderer.on('update-ready', (e, version) => {
