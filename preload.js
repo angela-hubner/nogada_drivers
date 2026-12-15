@@ -33,6 +33,7 @@ setInterval(flush, 5000);
 window.addEventListener('beforeunload', flush);
 window.addEventListener('pagehide', flush);
 const info = ipcRenderer.sendSync('app-info');
+const steamInfo = ipcRenderer.sendSync('steam-info');
 contextBridge.exposeInMainWorld('nogadaDesktop', {
   version: info.version,
   saveDir: info.saveDir,
@@ -45,6 +46,9 @@ contextBridge.exposeInMainWorld('nogadaDesktop', {
   // v0.134: fullscreen from the game's Options (the window remembers it for the next launch)
   isFullscreen: () => ipcRenderer.sendSync('win-full-get'),
   setFullscreen: (on) => ipcRenderer.send('win-full-set', !!on),
+  // Steam build only (null in the GitHub installer): player name, Steam language, achievements
+  steamError: steamInfo.error || '',
+  steam: steamInfo.on ? { appId: steamInfo.appId, name: steamInfo.name, lang: steamInfo.lang, achieve: (id) => ipcRenderer.send('steam-ach', String(id)) } : null,
 });
 // the page lives in its own world: tell it through a DOM event so Options can refresh its switch
 ipcRenderer.on('win-full', () => window.dispatchEvent(new Event('nogada-fullscreen')));

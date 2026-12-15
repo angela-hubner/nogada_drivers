@@ -3,6 +3,7 @@
 const { app, BrowserWindow, ipcMain, shell, Menu } = require('electron');
 const fs = require('fs');
 const path = require('path');
+const steam = require('./steam.js');
 
 const SAVE_DIR = () => path.join(app.getPath('userData'), 'saves');
 const SAVE_FILE = () => path.join(SAVE_DIR(), 'save.txt');
@@ -151,6 +152,18 @@ function createWindow() {
   });
   win.webContents.on('will-navigate', (e) => e.preventDefault());
   win.loadFile(path.join(__dirname, 'app', 'index.html'));
+  // CI self-test (steam.yml): load the game, write what we see to a file, quit
+  if (process.env.NOGADA_SELFTEST)
+    win.webContents.once('did-finish-load', () =>
+      setTimeout(async () => {
+        let page = null;
+        try {
+          page = await win.webContents.executeJavaScript('({ menu: !!document.querySelector("#tmenu"), desktop: !!window.nogadaDesktop, steamError: window.nogadaDesktop && window.nogadaDesktop.steamError })');
+        } catch (e) {}
+        fs.writeFileSync(process.env.NOGADA_SELFTEST, JSON.stringify({ version: app.getVersion(), steamBuild: steam.on, steam: steam.info(), page }));
+        app.quit();
+      }, 4000),
+    );
   return win;
 }
 
@@ -171,7 +184,7 @@ function checkUpdates(win) {
   } catch (e) {}
 }
 
-if (!app.requestSingleInstanceLock()) app.quit();
+if (steam.early() || !app.requestSingleInstanceLock()) app.quit();
 else {
   app.on('second-instance', () => {
     const w = BrowserWindow.getAllWindows()[0];
@@ -180,6 +193,11 @@ else {
       w.focus();
     }
   });
-  app.whenReady().then(() => checkUpdates(createWindow()));
+  app.whenReady().then(() => {
+    if (!steam.ready()) return;
+    const win = createWindow();
+    // Steam updates the Steam build itself; only the GitHub installer checks for updates
+    if (!steam.on) checkUpdates(win);
+  });
   app.on('window-all-closed', () => app.quit());
 }
