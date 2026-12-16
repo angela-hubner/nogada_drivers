@@ -150,7 +150,11 @@ function createWindow() {
     if (/^https?:/.test(url)) shell.openExternal(url);
     return { action: 'deny' };
   });
-  win.webContents.on('will-navigate', (e) => e.preventDefault());
+  // the game page itself may load again (picking a language restarts the game with location.reload()); v0.180: this
+  // blocked every navigation, so the language list saved the pick but the game stayed in the old language until the next launch
+  win.webContents.on('will-navigate', (e, url) => {
+    if (url.split('#')[0] !== win.webContents.getURL().split('#')[0]) e.preventDefault();
+  });
   win.loadFile(path.join(__dirname, 'app', 'index.html'));
   // CI self-test (steam.yml): load the game, write what we see to a file, quit
   if (process.env.NOGADA_SELFTEST)
